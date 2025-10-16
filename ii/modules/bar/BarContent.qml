@@ -152,6 +152,10 @@ Item { // Bar content region
             visible: Config.options?.bar.borderless
         }
 
+        VerticalBarSeparator {
+            visible: Config.options?.bar.borderless
+        }
+
         MouseArea {
             id: rightCenterGroup
             anchors.verticalCenter: parent.verticalCenter
@@ -181,6 +185,18 @@ Item { // Bar content region
                     visible: (root.useShortenedForm < 2 && UPower.displayDevice.isLaptopBattery)
                     Layout.alignment: Qt.AlignVCenter
                 }
+            }
+        }
+
+        BarGroup {
+            id: timewarriorGroup
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: 220
+
+            TimewarriorWidget {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.minimumWidth: 180
+                Layout.fillWidth: true
             }
         }
     }
