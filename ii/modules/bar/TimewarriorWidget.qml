@@ -40,6 +40,17 @@ Item {
         }
     }
 
+    GlobalShortcut {
+        name: "timewarriorEditTags"
+        description: "Edit tags on current timer"
+
+        onPressed: {
+            if (TimewarriorService.timerActive) {
+                tagEditPopup.open();
+            }
+        }
+    }
+
     // IPC handler for command line access
     IpcHandler {
         target: "timewarrior"
@@ -54,6 +65,15 @@ Item {
 
         function openInput(): void {
             inputPopup.open();
+        }
+
+        function editTags(): void {
+            if (!TimewarriorService.timerActive) {
+                console.warn("[TimewarriorWidget] Cannot edit tags: no active timer");
+                return;
+            }
+
+            tagEditPopup.open();
         }
     }
 
@@ -119,7 +139,7 @@ Item {
                         text: TimewarriorService.lastUsedTags.length > 0
                             ? TimewarriorService.lastUsedTags.join(' ')
                             : ""
-                        placeholderText: "enter tags..."
+                        placeholderText: "Timer tags..."
                         background: Item {}
 
                         Material.theme: Material.System
@@ -205,6 +225,186 @@ Item {
                     }
                     tagsInput.forceActiveFocus();
                     tagsInput.selectAll();
+                }
+            }
+        }
+
+        // Tag edit popup window
+        Scope {
+            PanelWindow {
+                id: tagEditPopup
+                visible: false
+                width: 500
+                height: validationError.visible ? 85 : 60
+                color: "transparent"
+
+                Behavior on height {
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                    }
+                }
+
+                exclusiveZone: 0
+                WlrLayershell.namespace: "quickshell:timewarriorTagEdit"
+
+                property var targetScreen: root.QsWindow?.window?.screen
+
+                anchors {
+                    left: true
+                    top: true
+                }
+
+                margins {
+                    left: (targetScreen?.width ?? 1920) / 2 - width / 2
+                    top: (targetScreen?.height ?? 1080) / 2 - height / 2 + 80 // Offset below input popup
+                }
+
+                function open() {
+                    tagEditPopup.visible = true;
+                }
+
+                function close() {
+                    tagEditPopup.visible = false;
+                }
+
+                HyprlandFocusGrab {
+                    id: tagEditFocusGrab
+                    windows: [ tagEditPopup ]
+                    active: tagEditPopup.visible
+                    onCleared: () => {
+                        if (!active) tagEditPopup.close();
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 5
+                    color: Appearance.colors.colLayer2
+                    radius: Appearance.rounding.full
+                    border.color: Appearance.colors.colOutlineVariant
+                    border.width: 1
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 8
+
+                        TextField {
+                            id: tagEditInput
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            text: TimewarriorService.currentTags.join(' ')
+                            placeholderText: "edit current tags..."
+                            background: Item {}
+
+                            Material.theme: Material.System
+                            Material.accent: Appearance.m3colors.m3primary
+                            Material.primary: Appearance.m3colors.m3primary
+                            Material.foreground: Appearance.m3colors.m3onSurface
+
+                            font {
+                                family: Appearance.font.family.main
+                                pixelSize: Appearance.font.pixelSize.normal
+                            }
+
+                            color: Appearance.colors.colOnLayer2
+                            selectedTextColor: Appearance.m3colors.m3onSecondaryContainer
+                            selectionColor: Appearance.colors.colSecondaryContainer
+                            placeholderTextColor: Appearance.m3colors.m3outline
+
+                            Keys.onReturnPressed: updateTagsAction()
+                            Keys.onEnterPressed: updateTagsAction()
+                            Keys.onEscapePressed: tagEditPopup.close()
+
+                            function updateTagsAction() {
+                                if (text.trim().length > 0) {
+                                    const validation = TimewarriorService.validateTags(text);
+                                    if (validation.isValid) {
+                                        const timerId = TimewarriorService.getCurrentTimerId();
+                                        TimewarriorService.modifyTimerTags(timerId, validation.tags);
+                                        tagEditPopup.close();
+                                    } else {
+                                        // Show validation error
+                                        validationError.text = validation.errors.join('; ');
+                                        validationError.visible = true;
+                                    }
+                                }
+                            }
+
+                            onTextChanged: {
+                                validationError.visible = false;
+                            }
+                        }
+
+                        // Cancel button
+                        RippleButton {
+                            implicitWidth: 36
+                            implicitHeight: 36
+
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: Appearance.colors.colLayer3
+                            colBackgroundHover: Appearance.colors.colLayer3Hover
+                            colRipple: Appearance.colors.colLayer3Active
+
+                            onPressed: {
+                                tagEditPopup.close();
+                            }
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "close"
+                                iconSize: Appearance.font.pixelSize.large
+                                color: Appearance.colors.colOnLayer2
+                            }
+                        }
+
+                        // Save button
+                        RippleButton {
+                            implicitWidth: 36
+                            implicitHeight: 36
+
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: Appearance.colors.colPrimaryContainer
+                            colBackgroundHover: Appearance.colors.colPrimaryContainerHover
+                            colRipple: Appearance.colors.colPrimaryContainerActive
+
+                            onPressed: {
+                                tagEditInput.updateTagsAction();
+                            }
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "save"
+                                iconSize: Appearance.font.pixelSize.large
+                                color: Appearance.colors.colOnPrimaryContainer
+                            }
+                        }
+                    }
+
+                    // Validation error display
+                    Text {
+                        id: validationError
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: 8
+                        visible: false
+
+                        color: Appearance.colors.colError
+                        font.family: Appearance.font.family.main
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                onVisibleChanged: {
+                    if (visible) {
+                        tagEditInput.text = TimewarriorService.currentTags.join(' ');
+                        tagEditInput.forceActiveFocus();
+                        tagEditInput.selectAll();
+                    }
                 }
             }
         }
@@ -315,6 +515,29 @@ Item {
                                 Layout.fillWidth: true
                             }
 
+                            RippleButton {
+                                Layout.alignment: Qt.AlignVCenter
+                                implicitWidth: 24
+                                implicitHeight: 24
+
+                                buttonRadius: Appearance.rounding.full
+                                colBackground: "transparent"
+                                colBackgroundHover: Appearance.colors.colPrimaryHover
+                                colRipple: Appearance.colors.colPrimaryActive
+                                visible: timerMouseArea.containsMouse
+
+                                onPressed: {
+                                    tagEditPopup.open();
+                                }
+
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    text: "edit"
+                                    iconSize: Appearance.font.pixelSize.small
+                                    color: Appearance.colors.colOnPrimary
+                                }
+                            }
+
                             MaterialSymbol {
                                 Layout.alignment: Qt.AlignVCenter
                                 text: "schedule"
@@ -362,6 +585,19 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // Connections to TimewarriorService for tag update feedback
+    Connections {
+        target: TimewarriorService
+
+        function onTagsUpdated(oldTags, newTags) {
+            console.info(`[TimewarriorWidget] Tags updated: "${oldTags.join(' ')}" -> "${newTags.join(' ')}"`);
+        }
+
+        function onTagUpdateFailed(error) {
+            console.warn(`[TimewarriorWidget] Tag update failed: ${error}`);
         }
     }
 }
